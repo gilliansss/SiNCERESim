@@ -121,7 +121,7 @@ class CrossSectionWidget:
         self.correlate_amp_vel_var = tk.BooleanVar(value=False) 
 
         self._updating_link = False
-        self.amp_vel_ratio = 40.0 
+        self.amp_vel_ratio = 40.0 #Correlation relationship v= 40 x A
         
 
         # 2. Neuron Variables (Lists to hold values for multiple neurons)
@@ -139,10 +139,10 @@ class CrossSectionWidget:
         
         self.add_control(sim_frame, "Sampling Rate (Hz)", self.Fs_var, 1000, 50000, 1000, 0)
         self.add_control(sim_frame, "Record Duration (s)", self.duration_var, 1, 20, 1, 2)
-        self.add_control(sim_frame, "Num Neurons", self.num_neurons_var, 1, 10, 1, 4)
-        self.add_control(sim_frame, "Distance (mm)", self.section_distance_var,1,10, 1,6)
+        self.add_control(sim_frame, "Distance (mm)", self.section_distance_var,1,10, 1,4)
+        self.add_control(sim_frame, "Num Electrodes", self.num_electrodes_var, 2, 16, 1, 6)
         self.add_control(sim_frame, "Attenuation Rate", self.attenuation_var, 1,5,1, 8)
-        self.add_control(sim_frame, "Num Electrodes", self.num_electrodes_var, 2, 16, 1, 10)
+        self.add_control(sim_frame, "Num Neurons", self.num_neurons_var, 1, 10, 1, 10)
         
         #Correlate Amplitude to Velocity
         tk.Checkbutton(
@@ -155,9 +155,30 @@ class CrossSectionWidget:
         ).grid(row=1, column=12, padx=10, sticky="w")
 
         #Neuron Frame
-        self.neu_frame = tk.LabelFrame(root, text="Neuron Parameters", padx=5, pady=5)
-        self.neu_frame.pack(padx=8, pady=5, fill="x")
+        neu_frame_container = tk.LabelFrame(root, text="Neuron Parameters")
+        neu_frame_container.pack(padx=8, pady=5, fill="x")
 
+        # Create a canvas and a horizontal scrollbar
+        self.neu_canvas = tk.Canvas(neu_frame_container, height=70)
+        h_scroll = tk.Scrollbar(neu_frame_container, orient="horizontal", command=self.neu_canvas.xview)
+        
+        # Create the actual frame that will hold the widgets
+        self.neu_frame = tk.Frame(self.neu_canvas)
+
+        # Put the frame inside the canvas
+        self.neu_frame.bind(
+            "<Configure>",
+            lambda e: self.neu_canvas.configure(scrollregion=self.neu_canvas.bbox("all"))
+        )
+        self.neu_canvas.create_window((0, 0), window=self.neu_frame, anchor="nw")
+        
+        # Connect the scrollbar to the canvas
+        self.neu_canvas.configure(xscrollcommand=h_scroll.set)
+        
+        # Pack them
+        self.neu_canvas.pack(fill="x")
+        h_scroll.pack(fill="x")
+        
         #Crosscorrelation frame
         xcorr_frame = tk.LabelFrame(root, text="Cross-Correlation Parameters", padx=5, pady=5)
         xcorr_frame.pack(padx=8, pady=5, fill="x")
