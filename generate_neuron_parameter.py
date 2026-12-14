@@ -8,7 +8,8 @@ class NeuronGeneratorWidget:
     def __init__(self, root):
         self.root = root
         self.root.title("Multi-Population Neuron Generator")
-        self.root.geometry("550x700")
+        self.root.geometry("650x700")
+        
         
         # --- Global Variables ---
         self.num_pops_var = tk.IntVar(value=1)
@@ -16,6 +17,9 @@ class NeuronGeneratorWidget:
         
         self.correlate_var = tk.BooleanVar(value=False)
         self.cluster_var = tk.BooleanVar(value=False)
+        
+        self._updating_link = False
+        self.amp_vel_ratio = 40.0 #Current relatinoship is V= 40A placeholder
         
         self.populations = [] 
         
@@ -25,10 +29,10 @@ class NeuronGeneratorWidget:
         
         tk.Label(top_frame, text="Number of Populations:").grid(row=0, column=0, sticky="w")
         tk.Spinbox(top_frame, textvariable=self.num_pops_var, from_=1, to=6, width=5, command=self._rebuild_population_ui).grid(row=0, column=1, padx=10, sticky="w")
-        
-        tk.Label(top_frame, text="Base Amplitude:").grid(row=0, column=4, sticky="w", padx=(20, 0))
-        tk.Spinbox(top_frame, textvariable=self.amp_var, from_=0.1, to=10, increment=0.1, width=8).grid(row=0, column=5, padx=10, sticky="w")
-        
+
+        tk.Label(top_frame, text="Base Amplitude:").grid(row=0, column=2, sticky="w", padx=(20, 0))
+        tk.Spinbox(top_frame, textvariable=self.amp_var, from_=0.1, to=10, increment=0.1, width=8).grid(row=0, column=3, padx=10, sticky="w")
+
         self.pop_frame = tk.LabelFrame(root, text="Population Parameters", padx=10, pady=10)
         self.pop_frame.pack(padx=20, pady=10, fill="x")
         
@@ -65,7 +69,7 @@ class NeuronGeneratorWidget:
         tk.Label(self.pop_frame, text="Mean Vel (m/s)", font=("Arial", 9, "bold")).grid(row=0, column=2)
         tk.Label(self.pop_frame, text="SD Vel (m/s)", font=("Arial", 9, "bold")).grid(row=0, column=3)
         tk.Label(self.pop_frame, text="Rate (Hz)", font=("Arial", 9, "bold")).grid(row=0, column=4)
-
+        
         for i in range(num_pops):
             count_var = tk.IntVar(value=100)
             mean_var = tk.DoubleVar(value=40.0 - (i * 10)) # Default decreasing mean
@@ -75,12 +79,15 @@ class NeuronGeneratorWidget:
             self.populations.append({
     "count": count_var, "mean": mean_var, "sd": sd_var, "rate": rate_var
 })
+
             
             tk.Label(self.pop_frame, text=f"#{i+1}").grid(row=i+1, column=0, pady=5)
             tk.Spinbox(self.pop_frame, textvariable=count_var, from_=0, to=5000, width=8).grid(row=i+1, column=1, padx=5)
             tk.Spinbox(self.pop_frame, textvariable=mean_var, from_=-120, to=120, width=8).grid(row=i+1, column=2, padx=5)
             tk.Spinbox(self.pop_frame, textvariable=sd_var, from_=0.1, to=50, width=8).grid(row=i+1, column=3, padx=5)
             tk.Spinbox(self.pop_frame, textvariable=rate_var, from_=1, to=500, width=8).grid(row=i+1, column=4, padx=5)
+    
+    
 
     def generate_csv(self):
         try:
@@ -98,9 +105,9 @@ class NeuronGeneratorWidget:
                     if np.hypot(x, y) <= nerve_radius_mm:
                         valid_positions.append((r, c))
             
+            base_amp = self.amp_var.get()
             # 2. Generate Neurons from all populations
             all_neurons = []
-            base_amp = self.amp_var.get()
             
             for pop in self.populations:
                 n = pop["count"].get()
@@ -117,11 +124,9 @@ class NeuronGeneratorWidget:
                 
                 for v in sampled_v:
                     if self.correlate_var.get():
-                        safe_mean = max(abs(mean_v), 1e-5)
-                        amp = base_amp * (np.abs(v) / safe_mean)
-                        amp = np.clip(amp, 0.1, base_amp * 3)
+                        amp = np.clip(np.abs(v) / self.amp_vel_ratio, 0.1, 3.0)
                     else:
-                        amp = base_amp
+                        amp = base_amp  # <-- uses the global Base Amplitude when unchecked
                         
                     all_neurons.append({"velocity": v, "amp": amp, "rate": rate})
                     
