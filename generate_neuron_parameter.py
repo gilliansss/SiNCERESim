@@ -3,7 +3,6 @@ from tkinter import filedialog, messagebox
 import numpy as np
 import pandas as pd
 import scipy.stats
-from scipy.cluster.vq import kmeans2 # <-- NEW: For spatial clustering
 
 class NeuronGeneratorWidget:
     def __init__(self, root):
@@ -13,7 +12,6 @@ class NeuronGeneratorWidget:
         
         # --- Global Variables ---
         self.num_pops_var = tk.IntVar(value=1)
-        self.rate_var = tk.DoubleVar(value=100.0)
         self.amp_var = tk.DoubleVar(value=1.0)
         
         self.correlate_var = tk.BooleanVar(value=False)
@@ -27,9 +25,6 @@ class NeuronGeneratorWidget:
         
         tk.Label(top_frame, text="Number of Populations:").grid(row=0, column=0, sticky="w")
         tk.Spinbox(top_frame, textvariable=self.num_pops_var, from_=1, to=6, width=5, command=self._rebuild_population_ui).grid(row=0, column=1, padx=10, sticky="w")
-        
-        tk.Label(top_frame, text="Firing Rate (Hz):").grid(row=0, column=2, sticky="w", padx=(20, 0))
-        tk.Spinbox(top_frame, textvariable=self.rate_var, from_=1, to=500, width=8).grid(row=0, column=3, padx=10, sticky="w")
         
         tk.Label(top_frame, text="Base Amplitude:").grid(row=0, column=4, sticky="w", padx=(20, 0))
         tk.Spinbox(top_frame, textvariable=self.amp_var, from_=0.1, to=10, increment=0.1, width=8).grid(row=0, column=5, padx=10, sticky="w")
@@ -63,32 +58,36 @@ class NeuronGeneratorWidget:
         self.populations.clear()
         num_pops = self.num_pops_var.get()
         
+        
         # Headers
         tk.Label(self.pop_frame, text="Pop", font=("Arial", 9, "bold")).grid(row=0, column=0)
         tk.Label(self.pop_frame, text="Count", font=("Arial", 9, "bold")).grid(row=0, column=1)
         tk.Label(self.pop_frame, text="Mean Vel (m/s)", font=("Arial", 9, "bold")).grid(row=0, column=2)
         tk.Label(self.pop_frame, text="SD Vel (m/s)", font=("Arial", 9, "bold")).grid(row=0, column=3)
+        tk.Label(self.pop_frame, text="Rate (Hz)", font=("Arial", 9, "bold")).grid(row=0, column=4)
 
         for i in range(num_pops):
             count_var = tk.IntVar(value=100)
             mean_var = tk.DoubleVar(value=40.0 - (i * 10)) # Default decreasing mean
             sd_var = tk.DoubleVar(value=5.0)
+            rate_var = tk.DoubleVar(value=100.0)
             
             self.populations.append({
-                "count": count_var, "mean": mean_var, "sd": sd_var
-            })
+    "count": count_var, "mean": mean_var, "sd": sd_var, "rate": rate_var
+})
             
             tk.Label(self.pop_frame, text=f"#{i+1}").grid(row=i+1, column=0, pady=5)
             tk.Spinbox(self.pop_frame, textvariable=count_var, from_=0, to=5000, width=8).grid(row=i+1, column=1, padx=5)
             tk.Spinbox(self.pop_frame, textvariable=mean_var, from_=-120, to=120, width=8).grid(row=i+1, column=2, padx=5)
             tk.Spinbox(self.pop_frame, textvariable=sd_var, from_=0.1, to=50, width=8).grid(row=i+1, column=3, padx=5)
+            tk.Spinbox(self.pop_frame, textvariable=rate_var, from_=1, to=500, width=8).grid(row=i+1, column=4, padx=5)
 
     def generate_csv(self):
         try:
             # 1. Grid constraints
-            grid_size = 81
-            half_grid = 40
-            grid_spacing_mm = 0.01
+            grid_size = 801
+            half_grid = 400
+            grid_spacing_mm = 0.001
             nerve_radius_mm = 0.4
             
             valid_positions = []
@@ -102,7 +101,6 @@ class NeuronGeneratorWidget:
             # 2. Generate Neurons from all populations
             all_neurons = []
             base_amp = self.amp_var.get()
-            rate = self.rate_var.get()
             
             for pop in self.populations:
                 n = pop["count"].get()
@@ -110,6 +108,7 @@ class NeuronGeneratorWidget:
                 
                 mean_v = pop["mean"].get()
                 sd_v = pop["sd"].get()
+                rate = pop["rate"].get()
                 
                 v_axis = np.arange(-120, 120.01, 0.01) 
                 pdf = scipy.stats.norm.pdf(v_axis, loc=mean_v, scale=sd_v)
@@ -137,54 +136,54 @@ class NeuronGeneratorWidget:
                 
             # 3. Assign Positions (Clustered vs Random)
             if self.cluster_var.get():
-                # --- NEW SPATIAL CLUSTERING LOGIC ---
-                # Convert positions to float for K-Means
-                pos_array = np.array(valid_positions, dtype=float)
+                # --- NEW: Organic Random Blob Clustering ---
+                available = valid_positions.copy()
+                np.random.shuffle(available)
                 
-                # Determine K clusters (based on number of active populations, min 2)
-                active_pops = [p for p in self.populations if p["count"].get() > 0]
-                num_clusters = max(2, len(active_pops))
-                num_clusters = min(num_clusters, len(valid_positions))
-                
-                # Use K-Means to divide the nerve into K distinct spatial blobs
-                centroids, labels = kmeans2(pos_array, num_clusters, minit='points')
-                
-                # Group positions by cluster label
-                spatial_clusters = {i: [] for i in range(num_clusters)}
-                for i, label in enumerate(labels):
-                    spatial_clusters[label].append(valid_positions[i])
-                    
-                # Sort all neurons by velocity
+                # Sort neurons by velocity (group similar speeds together)
                 all_neurons.sort(key=lambda x: x["velocity"])
                 
-                # Distribute sorted neurons to the spatial clusters
                 neuron_idx = 0
-                for cluster_id in range(num_clusters):
-                    positions = spatial_clusters[cluster_id]
-                    np.random.shuffle(positions) # Shuffle within the blob
+                for pop in self.populations:
+                    n = pop["count"].get()
+                    if n <= 0: continue
+                    n = min(n, total_neurons - neuron_idx)
                     
-                    capacity = len(positions)
-                    count = min(capacity, total_neurons - neuron_idx)
+                    # 1. Pick ONE random center point from remaining available grid
+                    center_r, center_c = available[0]
                     
-                    cluster_neurons = all_neurons[neuron_idx : neuron_idx + count]
-                    neuron_idx += count
+                    # 2. Calculate base distance to that center
+                    # Add a random noise factor to the distance so the blob edges are jagged/organic
+                    # instead of a perfect uniform circle
+                    noisy_distances = []
+                    for pos in available:
+                        base_dist = (pos[0] - center_r)**2 + (pos[1] - center_c)**2
+                        # Multiply by a random factor (0.5 to 1.5) to scramble the fill order
+                        random_weight = np.random.uniform(0.1, 5.0)
+                        noisy_distances.append(base_dist * random_weight)
+                        
+                    # 3. Sort available spots by this noisy distance
+                    sorted_indices = np.argsort(noisy_distances)
                     
-                    for j, pos in enumerate(positions):
-                        if j < count:
-                            cluster_neurons[j]["row"], cluster_neurons[j]["col"] = pos
-                            
-                # Fallback (in case a few neurons got left out due to uneven cluster sizes)
-                if neuron_idx < total_neurons:
-                    remaining_pos = [pos for pos in valid_positions if pos not in [ (n["row"], n["col"]) for n in all_neurons if "row" in n ]]
-                    np.random.shuffle(remaining_pos)
-                    for k in range(neuron_idx, total_neurons):
-                        all_neurons[k]["row"], all_neurons[k]["col"] = remaining_pos.pop()
+                    # 4. Take the 'n' closest (but scrambled) spots
+                    chosen_indices = sorted_indices[:n]
+                    chosen_pos = [available[i] for i in chosen_indices]
+                    
+                    # 5. Remove these chosen spots from the available pool (highest index first so list doesn't shift)
+                    for idx in sorted(chosen_indices, reverse=True):
+                        del available[idx]
+                    
+                    # 6. Assign to neurons
+                    cluster_neurons = all_neurons[neuron_idx : neuron_idx + n]
+                    for j, pos in enumerate(chosen_pos):
+                        cluster_neurons[j]["row"], cluster_neurons[j]["col"] = pos
+                        
+                    neuron_idx += n
             else:
-                # Random assignment
+                # Random assignment across whole nerve
                 np.random.shuffle(valid_positions)
                 for i in range(total_neurons):
                     all_neurons[i]["row"], all_neurons[i]["col"] = valid_positions[i]
-                    
             # 4. Save
             df = pd.DataFrame(all_neurons)
             df["velocity"] = df["velocity"].round(2)

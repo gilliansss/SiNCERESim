@@ -13,12 +13,12 @@ import csv
 from raw_waveform_generator import get_spike_waveform
 
 spike_duration=0.002
-grid_spacing_mm = 0.01
+grid_spacing_mm = 0.001
 nerve_radius_mm = 0.4
 axis_limit = 0.75
 
-grid_size = 81
-half_grid = 40
+grid_size = 801
+half_grid = 400
     
 def simulate(positions, parameter, neu_parameter):
     Fs = parameter["Fs"]
@@ -209,9 +209,9 @@ class CrossSectionWidget:
             [["cross", "sig1"], 
              ["cross", "sig2"],
              ["cross", "raster"]],
-            figsize=(14, 10), 
+            figsize=(14, 12), 
             layout="constrained",
-            gridspec_kw={'width_ratios': [1, 3], 'height_ratios': [2, 2, 1]}
+            gridspec_kw={'width_ratios': [1, 3], 'height_ratios': [2, 2, 2]}
         )
         
         self.ax_grid = axes["cross"]
@@ -535,7 +535,7 @@ class CrossSectionWidget:
         self.ax_raster.clear()
 
         # draw the 17x17 position grid.
-        for i in range(0,grid_size,5):
+        for i in range(0,grid_size,50):
             p = (i - half_grid) * grid_spacing_mm
             self.ax_grid.axvline(p, color="lightgray", linewidth=0.7)
             self.ax_grid.axhline(p, color="lightgray", linewidth=0.7)
@@ -584,11 +584,11 @@ class CrossSectionWidget:
         self.ax_grid.set_ylim(-axis_limit, axis_limit)
         self.ax_grid.set_xticks(np.arange(-0.4, 0.41, 0.1))
         self.ax_grid.set_yticks(np.arange(-0.4, 0.41, 0.1))
-        self.ax_grid.tick_params(axis="x", labelsize=3.5, pad=1)
-        self.ax_grid.tick_params(axis="y", labelsize=4.2, pad=1)
-        self.ax_grid.set_xlabel("x (mm)", size=6)
-        self.ax_grid.set_ylabel("y (mm)", size=6)
-        self.ax_grid.set_title("Nerve cross-section", size=7)
+        self.ax_grid.tick_params(axis="x", labelsize=2, pad=1)
+        self.ax_grid.tick_params(axis="y", labelsize=2, pad=1)
+        self.ax_grid.set_xlabel("x (mm)", size=4)
+        self.ax_grid.set_ylabel("y (mm)", size=4)
+        self.ax_grid.set_title("Nerve cross-section", size=6)
 
     
         section_axes = [self.ax_section1, self.ax_section2]
@@ -603,8 +603,9 @@ class CrossSectionWidget:
                     linewidth=0.8,
                     label=f"E{electrode + 1}",)
 
-            ax.set_ylabel("Signal (µV)", size=7)
-            ax.set_title(f"Cross-section {section + 1}", size=7)
+            ax.set_ylabel("Signal (µV)", size=5)
+            ax.set_title(f"Cross-section {section + 1}", size=6)
+            ax.tick_params(axis='both', which='major', labelsize=6)
             ax.grid(True, color="0.92", linewidth=0.5)
             ax.axhline(0, color="0.75", linewidth=0.5)
             ax.legend(loc="upper right", ncol=4, framealpha=0.9, fontsize=4, handlelength=1.0, columnspacing=0.8,
@@ -615,13 +616,14 @@ class CrossSectionWidget:
         #Raster Plot
         for i, spikes in enumerate(all_spikes):
             # Plot a horizontal row of dots for each neuron (i+1 is the y-value)
-            self.ax_raster.plot(spikes, np.full_like(spikes, i + 1), 'k.', markersize=4)
+            self.ax_raster.plot(spikes, np.full_like(spikes, i + 1), 'k.', markersize=1)
 
-        self.ax_raster.set_ylabel("Neuron #", size=7)
+        self.ax_raster.set_ylabel("Neuron #", size=4)
         self.ax_raster.set_yticks(range(1, len(all_spikes) + 1))
         self.ax_raster.set_ylim(0.5, len(all_spikes) + 0.5)
-        self.ax_raster.set_xlabel("Time (s)", size=7)
-        self.ax_raster.set_title("Spike Raster", size=7)
+        self.ax_raster.set_xlabel("Time (s)", size=6)
+        self.ax_raster.set_title("Spike Raster", size=6)
+        self.ax_raster.tick_params(axis='both', which='major', labelsize=5)
         self.ax_raster.grid(True, color="0.92", linewidth=0.5)
 
         # Get Fs to calculate the delay in milliseconds
